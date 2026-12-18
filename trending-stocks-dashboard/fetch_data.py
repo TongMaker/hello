@@ -5,6 +5,7 @@ Prices/history: Twelve Data (free key, env TWELVEDATA_API_KEY). Upload: HF_TOKEN
 """
 import io, json, os, re, sys, time, urllib.parse, urllib.request
 from datetime import datetime, timezone
+from render import render_html
 
 SPACE = os.environ.get("HF_SPACE", "Tongmaker/trending-stocks-dashboard")
 TD_KEY = os.environ["TWELVEDATA_API_KEY"]
@@ -67,13 +68,13 @@ for s in syms:
         print("skip", s, e)
     time.sleep(8)  # free tier: 8 requests / minute
 
-if len(out) < 10 and source.startswith("Yahoo"):
-    pass  # fine, page shows what we have
 if len(out) < 5:
     sys.exit("too little data; keeping the previous data.json")
 
 payload = {"updated": datetime.now(timezone.utc).isoformat(timespec="seconds"), "source": source, "stocks": out}
-from huggingface_hub import HfApi
-HfApi().upload_file(path_or_fileobj=io.BytesIO(json.dumps(payload).encode()), path_in_repo="data.json",
-                    repo_id=SPACE, repo_type="space", commit_message="Update market data " + payload["updated"])
+from huggingface_hub import CommitOperationAdd, HfApi
+html = render_html(payload)  # fresh, self-contained index.html on every run
+HfApi().create_commit(repo_id=SPACE, repo_type="space", commit_message="Update market data " + payload["updated"],
+    operations=[CommitOperationAdd("index.html", io.BytesIO(html.encode())),
+                CommitOperationAdd("data.json", io.BytesIO(json.dumps(payload).encode()))])
 print("uploaded", len(out), "stocks at", payload["updated"])
